@@ -35,6 +35,9 @@ leaves your device.
 - Use a **clean, dry, solo vocal** — no backing track or reverb-heavy take.
 - The tool assumes **one singer, one note at a time** (monophonic).
 - Relative major/minor ambiguity is common; if the harmony sounds off, set the key manually.
+- Downloaded stems are **centered and time-aligned** — pan the 3rd/5th in your DAW and add
+  any micro-delay, doubling, or chorus there for a wider, more human stack. The combined
+  preview applies a light L/R spread for blend.
 - Longer clips take a little longer to analyze; the progress readout keeps you posted.
 
 ## Tech notes

@@ -898,13 +898,13 @@ function pitchShiftTrack(input, sampleRate, ratioTrack, periodTrack, frameHop) {
    Rendering / export
    ============================================================ */
 
-/** Adds warmth EQ, a gentle low-pass, optional delay, and stereo pan. */
-async function shapeVocalWarmth(monoData, sampleRate, options) {
-  const opts = options || {};
-  const pan = opts.pan || 0;
-  const delaySec = opts.delay || 0;
+/**
+ * Adds warmth EQ and a gentle low-pass to a mono vocal and returns stereo.
+ * Deliberately centered and time-aligned: the exported stems are meant to be
+ * panned, doubled and widened by the user inside their DAW.
+ */
+async function shapeVocalWarmth(monoData, sampleRate) {
   const tail = Math.floor(sampleRate * 0.06);
-
   const ctx = new OfflineAudioContext(2, monoData.length + tail, sampleRate);
   const buffer = ctx.createBuffer(1, monoData.length, sampleRate);
   buffer.copyToChannel(monoData, 0);
@@ -922,52 +922,56 @@ async function shapeVocalWarmth(monoData, sampleRate, options) {
   deHarsh.type = 'lowpass';
   deHarsh.frequency.value = 4800;
 
-  const panner = ctx.createStereoPanner();
-  panner.pan.value = clamp(pan, -1, 1);
-
-  let node = source;
-  if (delaySec > 0) {
-    const delay = ctx.createDelay(1);
-    delay.delayTime.value = delaySec;
-    node.connect(delay);
-    node = delay;
-  }
-
-  node.connect(warmth);
+  source.connect(warmth);
   warmth.connect(deHarsh);
-  deHarsh.connect(panner);
-  panner.connect(ctx.destination);
+  deHarsh.connect(ctx.destination);
 
   source.start(0);
   return ctx.startRendering();
 }
 
-function mixStems(rootBuffer, thirdBuffer, fifthBuffer, gains, sampleRate) {
+/**
+ * Sums the three centered stems into a stereo blend. Panning is applied here
+ * only for the combined preview; the individual stems stay in the middle.
+ * `pans` is [root, third, fifth] in the range -1..1 (constant-power).
+ */
+function mixStems(rootBuffer, thirdBuffer, fifthBuffer, gains, sampleRate, pans) {
   const length = Math.min(rootBuffer.length, thirdBuffer.length, fifthBuffer.length);
   const ctx = new OfflineAudioContext(2, length, sampleRate);
   const output = ctx.createBuffer(2, length, sampleRate);
 
+  const sources = [
+    { data: rootBuffer.getChannelData(0), gain: gains[0], pan: (pans && pans[0]) || 0 },
+    { data: thirdBuffer.getChannelData(0), gain: gains[1], pan: (pans && pans[1]) || 0 },
+    { data: fifthBuffer.getChannelData(0), gain: gains[2], pan: (pans && pans[2]) || 0 },
+  ].map((s) => {
+    const angle = (clamp(s.pan, -1, 1) + 1) * (Math.PI / 4);
+    return { data: s.data, left: Math.cos(angle) * s.gain, right: Math.sin(angle) * s.gain };
+  });
+
+  const left = output.getChannelData(0);
+  const right = output.getChannelData(1);
   let peak = 0;
 
-  for (let channel = 0; channel < 2; channel++) {
-    const out = output.getChannelData(channel);
-    const a = rootBuffer.getChannelData(channel);
-    const b = thirdBuffer.getChannelData(channel);
-    const c = fifthBuffer.getChannelData(channel);
-
-    for (let i = 0; i < length; i++) {
-      const value = a[i] * gains[0] + b[i] * gains[1] + c[i] * gains[2];
-      out[i] = value;
-      const abs = value < 0 ? -value : value;
-      if (abs > peak) peak = abs;
+  for (let i = 0; i < length; i++) {
+    let l = 0;
+    let r = 0;
+    for (const s of sources) {
+      const v = s.data[i];
+      l += v * s.left;
+      r += v * s.right;
     }
+    left[i] = l;
+    right[i] = r;
+    const abs = Math.max(l < 0 ? -l : l, r < 0 ? -r : r);
+    if (abs > peak) peak = abs;
   }
 
   if (peak > 0.95) {
     const norm = 0.95 / peak;
-    for (let channel = 0; channel < 2; channel++) {
-      const out = output.getChannelData(channel);
-      for (let i = 0; i < length; i++) out[i] *= norm;
+    for (let i = 0; i < length; i++) {
+      left[i] *= norm;
+      right[i] *= norm;
     }
   }
 
@@ -1219,7 +1223,7 @@ generateBtn.addEventListener('click', async () => {
 
     setStatus('Shaping the 3rd…');
     await tick();
-    const stem3 = await shapeVocalWarmth(raw, cache.sr, { pan: -0.3, delay: 0.008 });
+    const stem3 = await shapeVocalWarmth(raw, cache.sr);
     raw = null;
 
     setStatus('Synthesizing the 5th harmony…');
@@ -1228,12 +1232,12 @@ generateBtn.addEventListener('click', async () => {
 
     setStatus('Shaping the 5th…');
     await tick();
-    const stem5 = await shapeVocalWarmth(raw, cache.sr, { pan: 0.3, delay: 0.012 });
+    const stem5 = await shapeVocalWarmth(raw, cache.sr);
     raw = null;
 
     setStatus('Preparing the lead vocal…');
     await tick();
-    const stemRoot = await shapeVocalWarmth(cache.mono, cache.sr, { pan: 0, delay: 0 });
+    const stemRoot = await shapeVocalWarmth(cache.mono, cache.sr);
 
     setStatus('Mixing the 3-part harmony…');
     await tick();
@@ -1242,13 +1246,14 @@ generateBtn.addEventListener('click', async () => {
       parseInt(vol2.value, 10) / 100,
       parseInt(vol3.value, 10) / 100,
     ];
-    const mix = mixStems(stemRoot, stem3, stem5, gains, cache.sr);
+    // Width only in the preview blend; the downloaded stems stay centered.
+    const mix = mixStems(stemRoot, stem3, stem5, gains, cache.sr, [0, -0.3, 0.3]);
 
     renderStems([
-      { title: 'Combined 3-Part Harmony', file: 'combined_3part_harmony.wav', note: 'All voices balanced', buffer: mix },
-      { title: 'Stem 1 — Root (Lead)', file: 'stem_1_root.wav', note: 'Your dry lead vocal', buffer: stemRoot },
-      { title: 'Stem 2 — 3rd Harmony', file: 'stem_2_third.wav', note: 'Panned left', buffer: stem3 },
-      { title: 'Stem 3 — 5th Harmony', file: 'stem_3_fifth.wav', note: 'Panned right', buffer: stem5 },
+      { title: 'Combined 3-Part Harmony', file: 'combined_3part_harmony.wav', note: 'Preview blend · 3rd left / 5th right', buffer: mix },
+      { title: 'Stem 1 — Root (Lead)', file: 'stem_1_root.wav', note: 'Centered · your dry lead vocal', buffer: stemRoot },
+      { title: 'Stem 2 — 3rd Harmony', file: 'stem_2_third.wav', note: 'Centered · pan left in your DAW', buffer: stem3 },
+      { title: 'Stem 3 — 5th Harmony', file: 'stem_3_fifth.wav', note: 'Centered · pan right in your DAW', buffer: stem5 },
     ]);
 
     const keyText = `${NOTE_NAMES[root]} ${mode === 'major' ? 'Major' : 'Minor'}`;
