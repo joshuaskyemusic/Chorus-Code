@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="A 100% browser-based 3-part vocal harmonizer. Record or upload a dry vocal, detect its key, and generate Root, 3rd, and 5th harmony stems. Includes a BPM metronome and 3-2-1 count-in." />
+  <meta name="theme-color" content="#05070c" />
+  <title>Chorus-Code · 3-Part Vocal Harmonizer</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23080b14'/%3E%3Cg fill='none' stroke='%2335e6ff' stroke-width='5' stroke-linecap='round'%3E%3Cpath d='M14 40c4 0 4-16 8-16s4 16 8 16 4-16 8-16 4 16 8 16'/%3E%3C/g%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="container">
+    <div class="device-bar">
+      <div class="device-id">
+        <span class="device-led" aria-hidden="true"></span>
+        <span class="device-name">CHORUS<span class="device-dash">—</span>CODE</span>
+        <span class="device-sub">VOCAL HARMONY ENGINE</span>
+      </div>
+      <div class="device-meta">
+        <span class="meta-pill">WEB AUDIO</span>
+        <span class="meta-text">V1.0</span>
+      </div>
+    </div>
+
+    <div class="faceplate">
+      <header class="hero">
+        <p class="eyebrow">Chorus-Code</p>
+        <h1>3-Part Vocal Harmonizer</h1>
+        <p class="sub">
+          100% browser-based. Record live or upload a dry vocal track, detect its key, and generate
+          natural <strong>Root</strong>, <strong>3rd</strong>, and <strong>5th</strong> harmony stems.
+          Nothing ever leaves your device.
+        </p>
+      </header>
+
+      <section class="module" aria-labelledby="m-source">
+        <div class="module-head">
+          <span class="module-num">01</span>
+          <h2 id="m-source">Source</h2>
+          <span class="module-hint">Dry vocal in</span>
+        </div>
+
+        <div class="input-methods">
+          <label class="upload-box" for="audioFile">
+            <span class="upload-icon" aria-hidden="true">↑</span>
+            <span class="upload-title">Upload Audio File</span>
+            <span class="upload-hint">WAV · MP3 · M4A · OGG</span>
+            <span class="file-name" id="fileName">No file selected</span>
+            <input type="file" id="audioFile" accept="audio/*" />
+          </label>
+
+          <div class="record-box">
+            <button type="button" class="record-btn" id="recordBtn">
+              <span class="rec-dot" aria-hidden="true"></span>
+              <span id="recordBtnText">Record Live Vocal</span>
+            </button>
+            <div class="rec-timer" id="recTimer" aria-live="off">00:00</div>
+            <p class="record-hint">Mic capture with noise suppression and auto-gain disabled for a natural take.</p>
+          </div>
+        </div>
+
+        <section class="preview-box" id="previewBox" hidden>
+          <label for="rawPreview">Captured Lead Vocal Preview</label>
+          <audio id="rawPreview" controls></audio>
+        </section>
+      </section>
+
+      <section class="module" aria-labelledby="m-clock">
+        <div class="module-head">
+          <span class="module-num">02</span>
+          <h2 id="m-clock">Clock</h2>
+          <span class="module-hint">Metronome &amp; count-in</span>
+        </div>
+
+        <div class="guide-box">
+          <div class="guide-main">
+            <div class="field bpm">
+              <label for="bpmInput">Tempo</label>
+              <div class="bpm-readout">
+                <input type="number" id="bpmInput" min="40" max="240" step="1" value="90" inputmode="numeric" />
+                <span class="bpm-unit">BPM</span>
+              </div>
+            </div>
+            <label class="check">
+              <input type="checkbox" id="countInToggle" checked />
+              <span class="check-ui" aria-hidden="true"></span>
+              <span>3-2-1 count-in</span>
+            </label>
+            <label class="check">
+              <input type="checkbox" id="metronomeToggle" checked />
+              <span class="check-ui" aria-hidden="true"></span>
+              <span>Click during recording</span>
+            </label>
+          </div>
+          <div class="beat-strip">
+            <div class="beat-dots" id="beatDots" aria-hidden="true">
+              <span class="beat-dot"></span><span class="beat-dot"></span><span class="beat-dot"></span><span class="beat-dot"></span>
+            </div>
+            <span class="guide-hint">Use headphones so the click does not bleed into the microphone.</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="module" aria-labelledby="m-harmony">
+        <div class="module-head">
+          <span class="module-num">03</span>
+          <h2 id="m-harmony">Harmony</h2>
+          <span class="module-hint">Key &amp; balance</span>
+        </div>
+
+        <div class="settings">
+          <div class="grid">
+            <div class="field">
+              <label for="keySelect">Musical Key</label>
+              <div class="select-wrap">
+                <select id="keySelect">
+                  <option value="Auto">Auto-Detect Key</option>
+                  <option value="0">C</option>
+                  <option value="1">C# / Db</option>
+                  <option value="2">D</option>
+                  <option value="3">D# / Eb</option>
+                  <option value="4">E</option>
+                  <option value="5">F</option>
+                  <option value="6">F# / Gb</option>
+                  <option value="7">G</option>
+                  <option value="8">G# / Ab</option>
+                  <option value="9">A</option>
+                  <option value="10">A# / Bb</option>
+                  <option value="11">B</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label for="modeSelect">Scale Mode</label>
+              <div class="select-wrap">
+                <select id="modeSelect">
+                  <option value="Auto">Auto-Detect Mode</option>
+                  <option value="major">Major</option>
+                  <option value="minor">Natural Minor</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="sliders">
+            <div class="field">
+              <label for="vol1">Root <span class="value" id="v1Label">85%</span></label>
+              <input type="range" id="vol1" min="0" max="100" value="85" />
+            </div>
+            <div class="field">
+              <label for="vol2">3rd <span class="value" id="v2Label">55%</span></label>
+              <input type="range" id="vol2" min="0" max="100" value="55" />
+            </div>
+            <div class="field">
+              <label for="vol3">5th <span class="value" id="v3Label">50%</span></label>
+              <input type="range" id="vol3" min="0" max="100" value="50" />
+            </div>
+          </div>
+        </div>
+
+        <button class="primary" id="generateBtn" disabled>Generate 3-Part Harmony</button>
+        <div class="status" id="statusBox" role="status" aria-live="polite" hidden></div>
+      </section>
+
+      <section class="module results" id="resultsArea" hidden aria-labelledby="m-stems">
+        <div class="module-head">
+          <span class="module-num">04</span>
+          <h2 id="m-stems">Stems</h2>
+          <span class="module-hint">Preview &amp; download</span>
+        </div>
+        <div class="results-head">
+          <span class="badge" id="detectedBadge">Key: C Major</span>
+          <span class="results-note">Click any player to audition, or download the stems.</span>
+        </div>
+        <div id="stemsContainer" class="stems"></div>
+      </section>
+
+      <footer class="foot">
+        <span>CHORUS—CODE</span>
+        <span>All processing happens locally in your browser.</span>
+      </footer>
+    </div>
+  </main>
+
+  <div class="countdown" id="countdown" hidden aria-hidden="true">
+    <div class="countdown-inner"><span id="countdownNum">3</span></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
