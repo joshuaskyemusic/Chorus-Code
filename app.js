@@ -365,6 +365,52 @@ function stopStream() {
   }
 }
 
+/** Turns the many getUserMedia/MediaRecorder failures into an actionable message. */
+function describeRecordingError(err) {
+  if (!window.isSecureContext) {
+    return 'Microphone recording needs a secure page (HTTPS or localhost). Open the hosted site or run a local server, then try again.';
+  }
+
+  const name = err && err.name ? err.name : '';
+  const detail = err && err.message ? err.message : String(err);
+  const inPreview = window.self !== window.top;
+  const previewHint = inPreview
+    ? ' If you are inside a preview pane, open the app in a full browser tab — previews often block the mic.'
+    : '';
+
+  if (name === 'NotAllowedError' || name === 'SecurityError') {
+    return 'Microphone permission was blocked. Allow the mic from the browser address bar, then try again.' + previewHint;
+  }
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+    return 'No microphone was found. Plug in or enable an input device, then try again.' + previewHint;
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError') {
+    return 'The microphone is busy or blocked by the system. Close other apps using it, check your OS privacy settings, then try again.';
+  }
+  if (name === 'OverconstrainedError') {
+    return 'This microphone does not support the requested settings. Try another input device.';
+  }
+  if (name === 'AbortError') {
+    return 'The microphone was interrupted. Try again.';
+  }
+  return 'Could not start recording: ' + detail;
+}
+
+function checkRecordingSupport() {
+  const hint = document.querySelector('.record-hint');
+  if (!hint) return;
+
+  if (!window.isSecureContext) {
+    hint.textContent = 'Recording needs HTTPS or localhost. Open the hosted site or run a local server to enable the mic.';
+  } else if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    hint.textContent = 'The microphone is not available here. Open the app in a full browser tab (not a preview pane).';
+  } else if (typeof MediaRecorder === 'undefined') {
+    hint.textContent = 'This browser cannot record audio. Try Chrome, Edge, Firefox or Safari, or upload a file instead.';
+  } else if (window.self !== window.top) {
+    hint.textContent = 'If the mic is blocked in this preview pane, open the app in a full browser tab to record.';
+  }
+}
+
 function setRecordingUiIdle() {
   recordBtn.classList.remove('recording', 'counting');
   recordBtnText.textContent = 'Record Live Vocal';
@@ -461,6 +507,10 @@ async function startRecording() {
       return;
     }
 
+    if (typeof MediaRecorder === 'undefined') {
+      throw new Error('This browser does not support in-browser recording. Try a current Chrome, Edge, Firefox or Safari, or upload a file instead.');
+    }
+
     const mimeType = pickMimeType();
     mediaRecorder = mimeType
       ? new MediaRecorder(recStream, { mimeType })
@@ -471,6 +521,8 @@ async function startRecording() {
       if (event.data && event.data.size > 0) recordedChunks.push(event.data);
     };
     mediaRecorder.onerror = (event) => {
+      clearInterval(timerInterval);
+      timerInterval = null;
       stopGuide();
       stopStream();
       setRecordingUiIdle();
@@ -530,12 +582,7 @@ async function startRecording() {
     stopGuide();
     stopStream();
     setRecordingUiIdle();
-    const message = err && err.message ? err.message : String(err);
-    if (err && err.name === 'NotAllowedError') {
-      setStatus('Microphone permission was denied. Enable it in your browser settings and try again.', 'error');
-    } else {
-      setStatus('Could not start recording: ' + message, 'error');
-    }
+    setStatus(describeRecordingError(err), 'error');
   }
 }
 
@@ -1287,3 +1334,4 @@ generateBtn.addEventListener('click', async () => {
 
 setGuideEnabled(true);
 readBpm();
+checkRecordingSupport();
