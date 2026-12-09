@@ -1112,6 +1112,7 @@ function renderStems(items) {
     audio.controls = true;
     audio.preload = 'metadata';
     audio.src = url;
+    audio.setAttribute('aria-label', item.title + ' preview');
 
     card.appendChild(header);
     card.appendChild(audio);
